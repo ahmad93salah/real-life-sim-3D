@@ -3,45 +3,171 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>محاكاة الحياة الواقعية ثلاثية الأبعاد</title>
+  <title>محاكاة الحياة الواقعية 3D</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
-    h2 { margin: 24px 0 6px; font-size: 18px; color: #38bdf8; }
-    .muted { color: #94a3b8; font-size: 13px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #f8fafc; }
+    .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; background: #111827; border-bottom: 1px solid #1f2937; }
+    .stats { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; }
+    .pill { background: #1e293b; padding: 6px 12px; border-radius: 999px; border: 1px solid #334155; }
+    .layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; padding: 14px; }
+    @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } }
+    .panel { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 14px; }
+    canvas { width: 100%; height: 390px; display: block; background: radial-gradient(circle at top, #172554, #090d16); border-radius: 10px; cursor: pointer; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    button { background: #0284c7; color: #fff; border: 0; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    button.sec { background: #334155; }
+    .list { display: grid; gap: 8px; max-height: 360px; overflow: auto; margin-top: 8px; }
+    .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #1e293b; padding: 9px 11px; border-radius: 8px; font-size: 13px; }
+    .log { margin-top: 10px; font-size: 12px; color: #94a3b8; min-height: 18px; }
   </style>
 </head>
 <body>
-  <h1>معاينة المشروع — Q1 & Q2</h1>
-  <p class="muted">يقرأ البيانات مباشرة من ملفات src/game و src/scene و src/ui</p>
-  <div id="app">جاري التحميل...</div>
+  <div class="top">
+    <strong>محاكاة الحياة الواقعية 3D</strong>
+    <div class="stats">
+      <span class="pill">الرصيد: <b id="cash">5000</b></span>
+      <span class="pill">المنطقة: <b id="regionName">المدينة</b></span>
+      <span class="pill">المشاريع: <b id="ownedCount">0</b></span>
+      <span class="pill">اليوم: <b id="day">1</b></span>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="panel">
+      <canvas id="map" width="800" height="420"></canvas>
+      <div class="btns">
+        <button id="workBtn">اشتغل دورة (+دخل)</button>
+        <button id="nextDayBtn" class="sec">اليوم التالي (تحصيل المشاريع)</button>
+        <select id="regionSelect" style="background:#1e293b;color:#fff;border:1px solid #334155;border-radius:8px;padding:7px;"></select>
+      </div>
+      <div class="log" id="log">اضغط على أي مربع في الخريطة لتحديد موقع، أو اشترِ مشروعاً من اليمين.</div>
+    </div>
+
+    <div class="panel">
+      <h3 style="margin:0 0 6px;">المشاريع المتاحة</h3>
+      <div class="list" id="projectsList"></div>
+    </div>
+  </div>
 
   <script type="module">
     import { PROFESSIONS } from "./src/game/professions.js";
     import { PROJECTS } from "./src/game/projects.js";
-    import { FLEET_VEHICLES } from "./src/game/fleet.js";
-    import { REGIONS } from "./src/scene/world3d.js";
+    import { REGIONS, createIsoGrid, getRegionalPrice } from "./src/scene/world3d.js";
 
-    const app = document.getElementById("app");
-    const renderCards = (title, items, fmt) => `
-      <h2>${title} (${items.length})</h2>
-      <div class="grid">${items.map(fmt).join("")}</div>
-    `;
+    const state = {
+      cash: 5000,
+      day: 1,
+      regionId: "city",
+      owned: [],
+      selectedTile: 0
+    };
 
-    app.innerHTML =
-      renderCards("المناطق", Object.values(REGIONS), (r) =>
-        `<div class="card"><strong>${r.nameAr}</strong><div class="muted">معامل السعر: ${r.priceMultiplier}</div></div>`
-      ) +
-      renderCards("المهن", Object.values(PROFESSIONS), (p) =>
-        `<div class="card"><strong>${p.nameAr}</strong><div class="muted">مستوى ${p.unlockLevel} · دخل أساسي ${p.baseIncome}</div></div>`
-      ) +
-      renderCards("المشاريع", Object.values(PROJECTS), (pr) =>
-        `<div class="card"><strong>${pr.nameAr}</strong><div class="muted">تكلفة ${pr.baseCost} · دورة ${pr.cycleIncome}</div></div>`
-      ) +
-      renderCards("الأسطول", Object.values(FLEET_VEHICLES), (v) =>
-        `<div class="card"><strong>${v.nameAr}</strong><div class="muted">سعر ${v.basePrice} · سعة ${v.capacity}</div></div>`
-      );
+    const grid = createIsoGrid(8, 8, 34);
+    const canvas = document.getElementById("map");
+    const ctx = canvas.getContext("2d");
+    const logEl = document.getElementById("log");
+
+    const regionSelect = document.getElementById("regionSelect");
+    Object.values(REGIONS).forEach((r) => {
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = `${r.nameAr} (×${r.priceMultiplier})`;
+      regionSelect.appendChild(opt);
+    });
+    regionSelect.value = state.regionId;
+
+    function log(msg) { logEl.textContent = msg; }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const offsetX = canvas.width / 2;
+      const offsetY = 75;
+
+      grid.tiles.forEach((t, idx) => {
+        const x = offsetX + t.isoX;
+        const y = offsetY + t.isoY;
+        const w = 28, h = 14;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y + h);
+        ctx.lineTo(x, y + h * 2);
+        ctx.lineTo(x - w, y + h);
+        ctx.closePath();
+
+        const hasBuilding = Boolean(t.buildingId);
+        ctx.fillStyle = idx === state.selectedTile ? "#0284c7" : hasBuilding ? "#16a34a" : "#1e293b";
+        ctx.fill();
+        ctx.strokeStyle = "#475569";
+        ctx.stroke();
+
+        if (hasBuilding) {
+          ctx.fillStyle = "#bbf7d0";
+          ctx.fillRect(x - 6, y - 4, 12, 12);
+        }
+      });
+
+      document.getElementById("cash").textContent = state.cash.toLocaleString();
+      document.getElementById("day").textContent = state.day;
+      document.getElementById("ownedCount").textContent = state.owned.length;
+      document.getElementById("regionName").textContent = REGIONS[state.regionId]?.nameAr || state.regionId;
+    }
+
+    function renderProjects() {
+      const box = document.getElementById("projectsList");
+      box.innerHTML = "";
+      Object.values(PROJECTS).forEach((p) => {
+        const price = getRegionalPrice(p.baseCost, state.regionId);
+        const row = document.createElement("div");
+        row.className = "item";
+        row.innerHTML = `<div><b>${p.nameAr}</b><div style="color:#94a3b8;font-size:12px;">سعر: ${price} · دورة: +${p.cycleIncome}</div></div>`;
+        const btn = document.createElement("button");
+        btn.textContent = "شراء";
+        btn.onclick = () => {
+          if (state.cash < price) return log("الرصيد غير كافٍ لهذا المشروع.");
+          state.cash -= price;
+          state.owned.push(p);
+          grid.tiles[state.selectedTile].buildingId = p.id;
+          state.selectedTile = (state.selectedTile + 1) % grid.tiles.length;
+          log(`تم بناء ${p.nameAr} على الخريطة.`);
+          draw();
+        };
+        row.appendChild(btn);
+        box.appendChild(row);
+      });
+    }
+
+    document.getElementById("workBtn").onclick = () => {
+      const profs = Object.values(PROFESSIONS);
+      const p = profs[0];
+      const gain = Math.round((p?.baseIncome || 1200) * 0.25);
+      state.cash += gain;
+      log(`اشتغلت (${p?.nameAr || "مهنة"}) وحصلت +${gain}.`);
+      draw();
+    };
+
+    document.getElementById("nextDayBtn").onclick = () => {
+      state.day += 1;
+      const income = state.owned.reduce((s, p) => s + (p.cycleIncome || 0), 0);
+      state.cash += income;
+      log(`بداية اليوم ${state.day} — تحصيل المشاريع: +${income}.`);
+      draw();
+    };
+
+    regionSelect.onchange = (e) => {
+      state.regionId = e.target.value;
+      renderProjects();
+      draw();
+      log(`انتقلت إلى ${REGIONS[state.regionId].nameAr}.`);
+    };
+
+    canvas.onclick = () => {
+      state.selectedTile = (state.selectedTile + 1) % grid.tiles.length;
+      draw();
+    };
+
+    renderProjects();
+    draw();
   </script>
 </body>
 </html>
